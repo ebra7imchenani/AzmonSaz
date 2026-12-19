@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>آزمون آنلاین</title>
+<style>
+:root{--p:#2563eb;--bg:#f3f6fb;--c:#fff;--t:#1e293b;--m:#64748b;--b:#dbe3ef;--ok:#16a34a;--no:#dc2626}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.8 Tahoma,"Vazirmatn",sans-serif}
+.w{max-width:920px;margin:auto;padding:14px}
+h1{font-size:20px;margin:6px 0 12px}h2{font-size:16px;margin:0 0 10px;color:var(--p)}
+.card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--m);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--b);border-radius:8px;font:inherit;background:#fff;color:inherit}
+textarea{min-height:90px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;background:var(--p);color:#fff;cursor:pointer;margin:4px 0 0 6px}
+button.s{background:#e2e8f0;color:var(--t)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--b);padding:6px;text-align:right}
+.note{font-size:13px;color:var(--m)}.bad{color:var(--no)}.good{color:var(--ok)}
+.code{direction:ltr;word-break:break-all;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;font:13px monospace;text-align:left;user-select:all}
+.big{font-size:28px;font-weight:bold;text-align:center;direction:ltr;margin:10px 0}
+.q{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px dashed var(--b)}.q b{width:30px}
+.o{width:36px;height:36px;border-radius:50%;padding:0;margin:0;background:#fff;color:var(--t);border:1.5px solid var(--b)}
+.o.on{background:var(--p);color:#fff;border-color:var(--p)}
+iframe{width:100%;height:70vh;border:1px solid var(--b);border-radius:8px}
+.tm{position:sticky;top:0;background:var(--c);border:1px solid var(--b);border-radius:12px;padding:8px 14px;margin-bottom:10px;display:flex;justify-content:space-between;z-index:5;font-weight:bold}
+.sc{overflow-x:auto}
+</style></head><body><div class="w" id="app"></div>
+<script>
+const A=document.getElementById('app'),$=s=>document.querySelector(s),enc=new TextEncoder();
+const fa=s=>String(s).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nd=s=>s.replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776).replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/\s/g,'');
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const b64=o=>btoa(String.fromCharCode(...enc.encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=p=>{p=p.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-p.length%4)%4);return new TextDecoder().decode(Uint8Array.from(atob(p),c=>c.charCodeAt(0)))};
+const cp=t=>navigator.clipboard.writeText(t).then(()=>alert('کپی شد')).catch(()=>prompt('کپی کنید:',t));
+const dl=(b,f)=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=f;a.click()};
+const fmt=t=>new Date(t).toLocaleString('fa-IR');
+const hms=ms=>{let s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);s%=60;return fa([h,m,s].map(x=>String(x).padStart(2,'0')).join(':'))};
+const card=(h,b)=>`<div class="card"><h2>${h}</h2>${b}</div>`;
+
+/* ================= پنل معلم ================= */
+let S=JSON.parse(localStorage.getItem('exam_s')||'null')||{bu:'',e:{id:Math.random().toString(36).slice(2,8),title:'',start:'',end:'',dur:30,n:10,k:4,pdfUrl:'',pdfData:'',pdfName:''},key:[],st:[]};
+const save=()=>{try{localStorage.setItem('exam_s',JSON.stringify(S))}catch(e){alert('حافظه مرورگر پر شد. PDF را جداگانه در گیت‌هاب بگذارید و لینکش را وارد کنید، یا از «ذخیره پروژه» استفاده کنید.')}};
+let R=[];
+function teacher(){
+A.innerHTML=`<h1>📝 آزمون‌ساز آنلاین — پنل معلم</h1>
+${card('۱) مشخصات آزمون',`<div class="g">
+<div><label>عنوان آزمون</label><input data-f="title"></div>
+<div><label>زمان فعال‌سازی</label><input type="datetime-local" data-f="start"></div>
+<div><label>آخرین زمان ورود</label><input type="datetime-local" data-f="end"></div>
+<div><label>مدت پاسخ‌گویی (دقیقه)</label><input type="number" min="1" data-f="dur"></div>
+<div><label>تعداد سؤال</label><input type="number" min="1" max="100" data-f="n"></div>
+<div><label>تعداد گزینه‌ها</label><select data-f="k"><option>2</option><option>3</option><option>4</option><option>5</option></select></div></div>
+<label>فایل PDF سؤالات</label><input type="file" id="pf" accept="application/pdf">
+<label>یا لینک PDF (مثلاً فایلی که کنار برنامه در گیت‌هاب گذاشته‌اید: exam.pdf)</label><input dir="ltr" data-f="pdfUrl">
+<div class="note" id="pi"></div>`)}
+${card('۲) کلید پاسخ‌نامه (فقط پیش شما می‌ماند)','<div id="key"></div>')}
+${card('۳) دانش‌آموزان مجاز',`<label>نام‌ها را هر کدام در یک خط بنویسید</label><textarea id="nm"></textarea>
+<button id="gen">ساخت کد ورود</button><button class="s" id="cpall">کپی همه‌ی نام‌ها و کدها</button>
+<div id="stl" style="margin-top:8px"></div><div class="note">کد هر دانش‌آموز را جداگانه (مثلاً در شاد) برایش بفرستید. فقط کدهای فهرست‌شده اجازه‌ی ورود دارند.</div>`)}
+${card('۴) انتشار و لینک آزمون',`<label>آدرس صفحه‌ی این برنامه در گیت‌هاب (مثلاً https://نام.github.io/مخزن/)</label><input dir="ltr" id="bu">
+<button id="pub">ساخت فایل آزمون و لینک</button><div id="lk" style="margin-top:8px"></div>`)}
+${card('۵) دریافت و تصحیح پاسخ‌ها',`<label>کدهای پاسخ دانش‌آموزان را اینجا بچسبانید (هر کد در یک خط، همه با هم)</label><textarea id="rc" dir="ltr"></textarea>
+<button id="gr">بررسی و نمره‌دهی</button><button class="s" id="csv">دانلود CSV</button><div id="rs" class="sc" style="margin-top:8px"></div>`)}
+${card('پشتیبان‌گیری',`<button class="s" id="ex">ذخیره پروژه</button><button class="s" onclick="$('#im').click()">بازکردن پروژه</button><input type="file" id="im" hidden accept=".json">`)}`;
+const e=S.e;
+document.querySelectorAll('[data-f]').forEach(i=>{i.value=e[i.dataset.f];i.oninput=()=>{const f=i.dataset.f;e[f]=i.value;if(f=='pdfUrl'&&i.value){e.pdfData='';e.pdfName=''}save();if(f=='n'||f=='k')drawKey();info()}});
+$('#bu').value=S.bu;$('#bu').oninput=ev=>{S.bu=ev.target.value;save()};
+$('#pf').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{e.pdfData=r.result;e.pdfName=f.name;e.pdfUrl='';document.querySelector('[data-f=pdfUrl]').value='';save();info()};r.readAsDataURL(f)};
+$('#key').onclick=ev=>{const b=ev.target.closest('.o');if(!b)return;const i=+b.dataset.q,v=+b.dataset.v;S.key[i]=S.key[i]==v?0:v;save();drawKey()};
+$('#gen').onclick=()=>{const L=$('#nm').value.split('\n').map(x=>x.trim()).filter(Boolean);for(const nm of L){if(S.st.some(s=>s.name===nm))continue;let c;do{c=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000)}while(S.st.some(s=>s.code===c));S.st.push({name:nm,code:c})}$('#nm').value='';save();drawSt()};
+$('#cpall').onclick=()=>cp(S.st.map(s=>s.name+': '+s.code).join('\n'));
+$('#stl').onclick=ev=>{const d=ev.target.dataset.del;if(d!==undefined&&confirm('حذف شود؟')){S.st.splice(+d,1);save();drawSt()}};
+$('#pub').onclick=publish;$('#gr').onclick=grade;$('#csv').onclick=()=>{if(!R.length)return;dl(new Blob(['\ufeff'+R.map(r=>r.map(x=>'"'+x+'"').join(',')).join('\n')],{type:'text/csv'}),'results.csv')};
+$('#ex').onclick=()=>dl(new Blob([JSON.stringify(S)],{type:'application/json'}),'exam-project-'+S.e.id+'.json');
+$('#im').onchange=ev=>{const f=ev.target.files[0];if(!f)return;f.text().then(t=>{S=JSON.parse(t);save();teacher()})};
+drawKey();drawSt();info();
+}
+function info(){const e=S.e;$('#pi').innerHTML=e.pdfData?`فایل «${esc(e.pdfName)}» (${fa(Math.round(e.pdfData.length*.75/1024))} کیلوبایت) داخل فایل آزمون قرار می‌گیرد.`+(e.pdfData.length>3e6?' <span class="bad">حجم زیاد است؛ بهتر است PDF را جدا در گیت‌هاب بگذارید و لینکش را بدهید.</span>':''):''}
+function drawKey(){const e=S.e,n=Math.min(+e.n||0,100),k=+e.k||4;S.key.length=n;let h='';for(let i=0;i<n;i++){h+=`<div class="q"><b>${fa(i+1)}</b>`;for(let j=1;j<=k;j++)h+=`<button class="o ${S.key[i]==j?'on':''}" data-q="${i}" data-v="${j}">${fa(j)}</button>`;h+='</div>'}$('#key').innerHTML=h}
+function drawSt(){$('#stl').innerHTML=S.st.length?`<table><tr><th>#</th><th>نام</th><th>کد ورود</th><th></th></tr>${S.st.map((s,i)=>`<tr><td>${fa(i+1)}</td><td>${esc(s.name)}</td><td dir="ltr" style="text-align:right">${s.code}</td><td><button class="s" data-del="${i}">حذف</button></td></tr>`).join('')}</table>`:''}
+async function publish(){
+const e=S.e;if(!S.st.length||!(e.pdfUrl||e.pdfData))return alert('حداقل یک دانش‌آموز و فایل/لینک PDF لازم است.');
+const ids=await Promise.all(S.st.map(async s=>(await sha(e.id+':'+s.code)).slice(0,16)));
+const X={v:1,id:e.id,title:e.title,start:e.start?new Date(e.start).getTime():0,end:e.end?new Date(e.end).getTime():0,dur:+e.dur||30,n:+e.n,k:+e.k,pdf:e.pdfUrl||e.pdfData,ids};
+const f='exam-'+e.id+'.json';dl(new Blob([JSON.stringify(X)],{type:'application/json'}),f);
+const base=(S.bu.trim()||location.href).split('?')[0].split('#')[0];
+const link=base+(base.endsWith('/')||/\.html?$/.test(base)?'':'/')+'?e='+f;
+$('#lk').innerHTML=`<div class="note">فایل <b dir="ltr">${f}</b> دانلود شد. آن را (و در صورت نیاز فایل PDF را) کنار همین برنامه در مخزن گیت‌هاب آپلود کنید. سپس این لینک را به دانش‌آموزان بدهید:</div><div class="code">${esc(link)}</div><button id="cl">کپی لینک</button>`;
+$('#cl').onclick=()=>cp(link)}
+async function grade(){
+const e=S.e,n=+e.n,m=$('#rc').value.match(/AX-[\w-]+\.[0-9a-f]{10}/g)||[],map={},ok={},bad=[];
+for(const s of S.st)map[(await sha(e.id+':'+s.code)).slice(0,16)]=s;
+for(const c of m){try{const[p,sg]=c.slice(3).split('.'),o=JSON.parse(dec(p)),s=map[o.s];
+if(o.e!==e.id||!s){bad.push('کدی برای آزمون یا دانش‌آموز نامعتبر');continue}
+if((await sha(p+s.code)).slice(0,10)!==sg){bad.push(s.name+': امضای نامعتبر');continue}
+(ok[o.s]=ok[o.s]||[]).push(o)}catch(x){bad.push('کد خراب')}}
+const st=e.start?new Date(e.start).getTime():0,en=e.end?new Date(e.end).getTime():0,miss=[];
+R=[['نام','تعداد صحیح','نمره از ۲۰','زمان ارسال','مدت (دقیقه)','وضعیت']];let h='';
+for(const s of S.st){const id=Object.keys(map).find(k=>map[k]===s),l=(ok[id]||[]).sort((a,b)=>a.t1-b.t1);
+if(!l.length){miss.push(s.name);continue}
+const o=l[0];let c=0,bl=0;for(let i=0;i<n;i++){if(o.a[i]=='0')bl++;if(S.key[i]&&o.a[i]==S.key[i])c++}
+const sc=+(c/n*20).toFixed(2),d=Math.round((o.t1-o.t0)/60000),fl=[];
+if(en&&o.t0>en+60000)fl.push('ورود بعد از مهلت');if(st&&o.t0<st-60000)fl.push('شروع قبل از فعال‌سازی');if(o.t1-o.t0>(+e.dur||30)*60000+90000)fl.push('بیش از وقت مجاز');if(l.length>1)fl.push(fa(l.length)+' بار ارسال (اولی بررسی شد)');
+const stt=fl.join('، ')||'معتبر';R.push([s.name,c,sc,fmt(o.t1),d,stt]);
+h+=`<tr><td>${esc(s.name)}</td><td>${fa(c)} از ${fa(n)}</td><td><b>${fa(sc)}</b></td><td>${fa(bl)}</td><td>${fa(d)}</td><td class="${fl.length?'bad':'good'}">${stt}</td></tr>`}
+const nk=S.key.filter(x=>x).length<n?'<p class="bad">توجه: کلید پاسخ برای همه‌ی سؤال‌ها ثبت نشده است.</p>':'';
+$('#rs').innerHTML=nk+(h?`<table><tr><th>نام</th><th>صحیح</th><th>نمره</th><th>نزده</th><th>مدت (دقیقه)</th><th>وضعیت</th></tr>${h}</table>`:'<p>کد معتبری پیدا نشد.</p>')+(miss.length?`<p><b>ارسال نکرده‌اند:</b> ${esc(miss.join('، '))}</p>`:'')+(bad.length?`<p class="bad">${bad.map(esc).join('<br>')}</p>`:'')}
+
+/* ================= صفحه‌ی دانش‌آموز ================= */
+async function student(u){
+let X,off=0,st,sid,pw,iv;
+try{const r=await fetch(u,{cache:'no-store'}),d=r.headers.get('Date');if(d)off=new Date(d)-Date.now()+(+r.headers.get('Age')||0)*1000;X=await r.json()}
+catch(e){A.innerHTML=card('خطا','فایل آزمون پیدا نشد. لینک را دوباره از معلم بگیرید.');return}
+const T=()=>Date.now()+off,head=`<h1>📝 ${esc(X.title||'آزمون')}</h1>`,K=()=>'ax_'+X.id+'_'+sid,sv=()=>localStorage.setItem(K(),JSON.stringify(st));
+A.innerHTML=head+card('ورود',`<label>کد ورودی که معلم به شما داده را وارد کنید</label><input id="cd" inputmode="numeric" autocomplete="off"><button id="go">ورود</button><div id="er" class="bad"></div>`);
+$('#go').onclick=async()=>{pw=nd($('#cd').value);sid=(await sha(X.id+':'+pw)).slice(0,16);
+if(!X.ids.includes(sid)){$('#er').textContent='این کد در فهرست دانش‌آموزان مجاز نیست.';return}
+st=JSON.parse(localStorage.getItem(K())||'{}');go()};
+function go(){clearInterval(iv);const n=T();
+if(st.done)return done();
+if(X.start&&n<X.start){A.innerHTML=head+card('آزمون هنوز فعال نشده',`آزمون ${fmt(X.start)} فعال می‌شود. این صفحه را باز بگذارید.<div class="big" style="direction:rtl" id="cd2"></div>`);
+const f=()=>{const r=X.start-T();if(r<=0)go();else $('#cd2').textContent=hms(r)};f();iv=setInterval(f,500);return}
+if(X.end&&n>X.end&&!st.t0)return A.innerHTML=head+card('مهلت تمام شده','زمان ورود به این آزمون پایان یافته است.');
+if(!st.t0){A.innerHTML=head+card('آماده‌اید؟',`تعداد سؤال: ${fa(X.n)} — مدت: ${fa(X.dur)} دقیقه<br>با زدن دکمه، زمان شما شروع می‌شود و متوقف نمی‌شود.<br><button id="st">شروع آزمون</button>`);
+$('#st').onclick=()=>{st.t0=T();st.a=Array(X.n).fill(0);sv();run()};return}
+run()}
+async function run(){
+const dl=st.t0+X.dur*60000;st.a=st.a||Array(X.n).fill(0);
+const src=X.pdf.startsWith('data:')?URL.createObjectURL(await(await fetch(X.pdf)).blob()):X.pdf;
+const sheet=()=>{let h='';for(let i=0;i<X.n;i++){h+=`<div class="q"><b>${fa(i+1)}</b>`;for(let j=1;j<=X.k;j++)h+=`<button class="o ${st.a[i]==j?'on':''}" data-q="${i}" data-v="${j}">${fa(j)}</button>`;h+='</div>'}$('#sh').innerHTML=h};
+A.innerHTML=`<div class="tm"><span>${esc(X.title||'آزمون')}</span><span id="tr"></span></div>
+${card('سؤالات',`<iframe src="${esc(src)}"></iframe><a href="${esc(src)}" target="_blank"><button class="s">باز کردن PDF در صفحه‌ی جدید (برای موبایل)</button></a>`)}
+${card('پاسخ‌نامه','<div id="sh"></div><button id="sb">ارسال نهایی و ساخت کد پاسخ</button>')}`;
+sheet();
+$('#sh').onclick=ev=>{const b=ev.target.closest('.o');if(!b)return;const i=+b.dataset.q,v=+b.dataset.v;st.a[i]=st.a[i]==v?0:v;sv();sheet()};
+$('#sb').onclick=()=>{if(confirm('پاسخ‌ها نهایی شود؟'))sub()};
+const f=()=>{const r=dl-T();$('#tr').textContent='⏱ '+hms(r);if(r<=0){clearInterval(iv);sub()}};f();iv=setInterval(f,500)}
+async function sub(){clearInterval(iv);if(st.done)return;const p=b64({e:X.id,s:sid,a:st.a.join(''),t0:st.t0,t1:T()});st.done='AX-'+p+'.'+(await sha(p+pw)).slice(0,10);sv();done()}
+function done(){A.innerHTML=head+card('✅ پاسخ شما ثبت شد',`<p>این کد را کپی کنید و همین حالا برای معلم بفرستید (مثلاً در شاد). تا ارسال نکرده‌اید این صفحه را نبندید.</p><div class="code">${st.done}</div><button id="c1">کپی کد پاسخ</button>${navigator.share?'<button class="s" id="c2">ارسال با…</button>':''}`);
+$('#c1').onclick=()=>cp(st.done);if($('#c2'))$('#c2').onclick=()=>navigator.share({text:st.done})}
+
+const q=new URLSearchParams(location.search).get('e');
+q?student(q):teacher();
+</script></body></html>
