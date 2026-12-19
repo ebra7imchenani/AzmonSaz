@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سامانه آزمون آنلاین</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap');
+:root{--bg:#f3f6f4;--ink:#15262b;--mut:#5b6b70;--pri:#0d6e6e;--pri2:#0a5555;--ln:#cfdad7;--bad:#b3261e;--ok:#1b7a3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 Vazirmatn,Tahoma,sans-serif}
+header{background:var(--pri);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
+header h1{margin:0;font-size:1.15rem}
+main{max-width:880px;margin:0 auto;padding:18px}
+.card{background:#fff;border:1px solid var(--ln);border-radius:10px;padding:18px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:1.1rem}
+label{display:block;font-weight:600;margin:10px 0 4px}
+input,textarea{width:100%;padding:9px 11px;border:1px solid var(--ln);border-radius:6px;font:inherit;background:#fff}
+textarea{min-height:90px}
+button{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+button:hover{background:var(--pri2)}button.sec{background:#e3ebe9;color:var(--ink)}button.bad{background:var(--bad)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f2b705;outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:140px}.row.fit>*{flex:none}
+.msg{padding:10px 12px;border-radius:6px;margin:10px 0;background:#e3ebe9}.msg.e{background:#f9dedc;color:var(--bad)}.msg.o{background:#d8f0e0;color:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{border-bottom:1px solid var(--ln);padding:6px 8px;text-align:right;vertical-align:top}
+.q{display:flex;gap:14px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--ln)}.q b{min-width:70px}.q label{display:inline-flex;gap:4px;margin:0;font-weight:400;width:auto}.q input{width:auto}
+#pdf canvas{width:100%;border:1px solid var(--ln);margin-bottom:8px;background:#fff}
+#timer{position:sticky;top:0;background:#fff7d6;border:1px solid #e8d37a;padding:6px 12px;border-radius:8px;text-align:center;font-weight:800;z-index:5;margin-bottom:10px}
+.mono{direction:ltr;font-family:monospace;unicode-bidi:plaintext;word-break:break-all}
+td input{width:80px}small{color:var(--mut)}
+@media print{header,button,.noprint{display:none}}
+</style>
+</head>
+<body>
+<header><h1 id="ht">سامانه آزمون آنلاین</h1><span id="hr"></span></header>
+<main id="app"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const $=s=>document.querySelector(s),app=$('#app'),T=new TextEncoder(),D=new TextDecoder();
+const fa=d=>new Date(d).toLocaleString('fa-IR'),p2=n=>String(n).padStart(2,'0');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toEn=s=>String(s).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const note=(t,c='')=>`<div class="msg ${c}">${t}</div>`;
+/* ---- رمزنگاری ---- */
+const B=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
+const U=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+const hex=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',T.encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function kdf(p,salt){const m=await crypto.subtle.importKey('raw',T.encode(p),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt:U(salt),iterations:100000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function enc(k,u8){const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,u8)),o=new Uint8Array(12+c.length);o.set(iv);o.set(c,12);return B(o)}
+async function dec(k,b){const u=U(b);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},k,u.slice(12)))}
+const aesKey=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+const EID=new URLSearchParams(location.search).get('e');
+EID?student(EID):teacher();
+
+/* ============================ معلم ============================ */
+const load=()=>JSON.parse(localStorage.getItem('exams_v1')||'{}'),save=o=>localStorage.setItem('exams_v1',JSON.stringify(o));
+function teacher(){
+ $('#ht').textContent='پنل معلم';
+ $('#hr').innerHTML='<button class="sec" id="bk2">پشتیبان‌گیری</button> <button class="sec" id="rs2">بازیابی</button><input type="file" id="rf" hidden accept=".json">';
+ $('#bk2').onclick=()=>dl('backup.json',localStorage.getItem('exams_v1')||'{}');
+ $('#rs2').onclick=()=>$('#rf').click();
+ $('#rf').onchange=async e=>{try{save({...load(),...JSON.parse(await e.target.files[0].text())});list()}catch{alert('فایل پشتیبان معتبر نیست.')}};
+ list();
+}
+const dl=(n,t,m='application/json')=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click()};
+function list(){
+ const ex=load(),ids=Object.keys(ex);
+ app.innerHTML=`<p><button id="new">+ آزمون جدید</button></p>`+(ids.length?'':note('هنوز آزمونی نساخته‌اید.'))+
+ ids.map(i=>`<div class="card"><h2>${esc(ex[i].title)}</h2><small>شروع: ${fa(ex[i].start)} — پایان: ${fa(ex[i].end)}</small>
+ <div class="row fit" style="margin-top:10px"><button data-r="${i}">دانش‌آموزان و تصحیح</button><button class="bad" data-x="${i}">حذف</button></div></div>`).join('');
+ $('#new').onclick=form;
+ app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>detail(b.dataset.r));
+ app.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{if(confirm('آزمون از این مرورگر حذف شود؟')){const o=load();delete o[b.dataset.x];save(o);list()}});
+}
+function form(){
+ const n=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
+ app.innerHTML=`<div class="card"><h2>ساخت آزمون</h2><div id="m"></div>
+ <label>عنوان آزمون</label><input id="t">
+ <div class="row"><div><label>زمان شروع</label><input id="s" type="datetime-local" value="${n}"></div><div><label>زمان پایان</label><input id="e" type="datetime-local"></div><div><label>مدت پاسخ‌گویی (دقیقه)</label><input id="d" type="number" value="30" min="1"></div></div>
+ <label>فایل PDF آزمون (حداکثر ۱۰ مگابایت)</label><input id="f" type="file" accept="application/pdf">
+ <div class="row"><div><label>تعداد سؤال تستی (۴گزینه‌ای)</label><input id="nq" type="number" value="0" min="0" max="60"></div><div><label>تعداد سؤال تشریحی</label><input id="nd" type="number" value="0" min="0" max="20"></div></div>
+ <label>کلید پاسخ تستی‌ها <small>(اعداد ۱ تا ۴ پشت‌سرهم، مثل 3124)</small></label><input id="k" class="mono">
+ <label>کلمه‌ی فعال‌سازی <small>(اختیاری؛ اگر بگذارید PDF بدون آن باز نمی‌شود و آن را سر ساعت شروع اعلام می‌کنید)</small></label><input id="w">
+ <label>نام دانش‌آموزان مجاز <small>(هر نفر در یک خط)</small></label><textarea id="n" style="min-height:150px"></textarea>
+ <p class="row fit"><button id="ok">ساخت آزمون</button><button class="sec" id="bk">بازگشت</button></p></div>`;
+ $('#bk').onclick=list;
+ $('#ok').onclick=async()=>{
+  const m=$('#m'),f=$('#f').files[0],names=$('#n').value.split('\n').map(x=>x.trim()).filter(Boolean),st=new Date($('#s').value),en=new Date($('#e').value),t=$('#t').value.trim();
+  if(!t||!f||!names.length||isNaN(st)||isNaN(en)||en<=st)return m.innerHTML=note('عنوان، PDF، زمان‌ها (پایان بعد از شروع) و فهرست دانش‌آموزان را کامل کنید.','e');
+  if(f.size>1e7)return m.innerHTML=note('حجم فایل بیشتر از ۱۰ مگابایت است.','e');
+  $('#ok').disabled=true;m.innerHTML=note('در حال ساخت و رمزنگاری… صبر کنید.');
+  try{
+   const id='x'+Date.now().toString(36),salt=B(crypto.getRandomValues(new Uint8Array(16))),raw=crypto.getRandomValues(new Uint8Array(32)),w=toEn($('#w').value).trim();
+   const pdf=await enc(await aesKey(raw),new Uint8Array(await f.arrayBuffer())),used=new Set(),students=[],pk=[];
+   for(const name of names){let c;do c=String(Math.floor(100000+Math.random()*900000));while(used.has(c));used.add(c);
+    students.push({name,code:c});
+    pk.push({h:await hex(salt+c),w:await enc(await kdf(c+'|'+w,salt),T.encode(JSON.stringify({k:B(raw),n:name})))});}
+   const pkg={v:1,id,title:t,start:+st,end:+en,dur:+$('#d').value||30,nq:+$('#nq').value,nd:+$('#nd').value,salt,word:!!w,pdf,st:pk};
+   const o=load();o[id]={id,title:t,start:+st,end:+en,dur:pkg.dur,nq:pkg.nq,nd:pkg.nd,key:toEn($('#k').value).replace(/\D/g,'').split('').map(Number),word:w,students,g:[],man:{}};save(o);
+   dl(id+'.json',JSON.stringify(pkg));detail(id);
+  }catch(e){$('#ok').disabled=false;m.innerHTML=note('خطا: '+esc(e.message),'e')}
+ };
+}
+function detail(id,msg=''){
+ const e=load()[id];
+ app.innerHTML=`<p class="row fit noprint"><button class="sec" id="bk">بازگشت</button><button id="pk">دانلود دوباره‌ی فایل آزمون</button></p>
+ <div class="card"><h2>${esc(e.title)}</h2>${msg}
+ <ol><li>فایل <b class="mono">${id}.json</b> (که الان دانلود شد) را در پوشه‌ی <b class="mono">exams</b> مخزن GitHub بگذارید.</li>
+ <li>لینک آزمون: <div class="mono" id="lk">${esc(location.origin+location.pathname+'?e='+id)}</div></li>
+ <li>لینک و کد هر دانش‌آموز را جداگانه برایش بفرستید.${e.word?` کلمه‌ی فعال‌سازی: <b>${esc(e.word)}</b> (سر ساعت شروع اعلام شود)`:''}</li></ol>
+ <table><tr><th>نام</th><th>کد ورود</th></tr>${e.students.map(s=>`<tr><td>${esc(s.name)}</td><td class="mono">${s.code}</td></tr>`).join('')}</table></div>
+ <div class="card"><h2>تصحیح: کدهای پاسخ دانش‌آموزان را اینجا بگذارید</h2><textarea id="cds" class="mono" placeholder="هر کد در یک خط (یا پشت‌سرهم با فاصله)"></textarea>
+ <p class="row fit"><button id="gr">تصحیح</button><button class="sec" id="ex">دانلود CSV</button><button class="sec" onclick="print()">چاپ</button></p><div id="res"></div></div>`;
+ $('#bk').onclick=list;
+ $('#pk').onclick=()=>alert('برای امنیت، فایل آزمون هنگام ساخت یک‌بار دانلود می‌شود. اگر آن را گم کرده‌اید، آزمون را دوباره بسازید.');
+ $('#cds').value=e.g.join('\n');
+ $('#gr').onclick=async()=>{const o=load();o[id].g=[...new Set((($('#cds').value).match(/\S+/g)||[]))];save(o);grade(id)};
+ if(e.g.length)grade(id);
+}
+async function grade(id){
+ const o=load(),e=o[id],by={},bad=[];
+ for(const line of e.g){
+  try{const i=line.lastIndexOf('.'),pl=line.slice(0,i);
+   if((await hex(pl)).slice(0,8)!==line.slice(i+1))throw 0;
+   const p=JSON.parse(D.decode(U(pl)));if(p.e!==id)throw 1;
+   if(!e.students.find(s=>s.code===p.c))throw 2;
+   if(!by[p.c]||by[p.c].t<p.t)by[p.c]=p;
+  }catch{bad.push(line.slice(0,18)+'…')}}
+ const rows=e.students.map(s=>({s,p:by[s.code]})),has=e.key.length;
+ const sc=p=>p.a.filter((v,i)=>e.key[i]&&v===e.key[i]).length;
+ const tot=r=>r.p?(has?sc(r.p):0)+(+e.man[r.s.code]||0):'';
+ $('#res').innerHTML=(bad.length?note('این کدها نامعتبر یا ناقص بودند (کپی ناقص یا کد آزمون دیگر): '+bad.map(esc).join('، '),'e'):'')+
+ `<p>دریافت‌شده: ${Object.keys(by).length} از ${e.students.length} نفر</p><table><tr><th>نام</th><th>وضعیت</th>${has?'<th>تستی</th>':''}${e.nd?'<th>تشریحی</th><th>نمره‌ی تشریحی</th>':''}<th>نمره‌ی کل</th></tr>`+
+ rows.map(r=>`<tr><td>${esc(r.s.name)}</td><td>${r.p?(r.p.t>e.end+6e4?'<span style="color:var(--bad)">دیر ارسال شده</span> ':'')+'<small>'+fa(r.p.t)+'</small>':'ارسال نکرده'}</td>
+ ${has?`<td>${r.p?sc(r.p)+' از '+e.key.length:''}</td>`:''}${e.nd?`<td>${r.p?r.p.d.map((t,i)=>`<div><b>${i+1}:</b> ${esc(t)||'—'}</div>`).join(''):''}</td><td>${r.p?`<input type="number" step="0.25" data-m="${r.s.code}" value="${e.man[r.s.code]??''}">`:''}</td>`:''}
+ <td><b data-t="${r.s.code}">${tot(r)}</b></td></tr>`).join('')+'</table>';
+ $('#res').querySelectorAll('[data-m]').forEach(i=>i.oninput=()=>{const q=load();q[id].man[i.dataset.m]=i.value;save(q);
+  const r=rows.find(x=>x.s.code===i.dataset.m);e.man[i.dataset.m]=i.value;$(`[data-t="${i.dataset.m}"]`).textContent=tot(r)});
+ $('#ex').onclick=()=>{const L=[['نام','وضعیت','نمره تستی','نمره تشریحی','نمره کل']].concat(rows.map(r=>[r.s.name,r.p?'ارسال شد':'ارسال نکرد',r.p&&has?sc(r.p):'',e.man[r.s.code]||'',tot(r)]));
+  dl('results.csv','\ufeff'+L.map(l=>l.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')};
+}
+
+/* ========================== دانش‌آموز ========================== */
+async function student(id){
+ let pkg;
+ try{const r=await fetch(`exams/${id}.json`);if(!r.ok)throw 0;pkg=await r.json()}catch{
+  app.innerHTML=`<div class="card"><h2>فایل آزمون</h2>${note('فایل آزمون خودکار بارگذاری نشد. اگر معلم فایل آزمون را برایتان فرستاده، آن را انتخاب کنید.','e')}<input type="file" id="pf" accept=".json"></div>`;
+  return $('#pf').onchange=async e=>{try{start(JSON.parse(await e.target.files[0].text()))}catch{alert('فایل معتبر نیست.')}};}
+ start(pkg);
+}
+function start(pkg){
+ $('#ht').textContent=pkg.title;const id=pkg.id;
+ app.innerHTML=`<div class="card"><h2>ورود به آزمون</h2><div id="m"></div><p><small>شروع: ${fa(pkg.start)} — پایان: ${fa(pkg.end)}</small></p>
+ <label>کد ورود شما</label><input id="c" class="mono" inputmode="numeric" maxlength="6" autocomplete="off">
+ ${pkg.word?'<label>کلمه‌ی فعال‌سازی (معلم سر ساعت اعلام می‌کند)</label><input id="w">':''}<p><button id="go">ورود</button></p></div>`;
+ $('#go').onclick=async()=>{
+  const c=toEn($('#c').value).trim(),w=pkg.word?toEn($('#w').value).trim():'',m=$('#m');if(!c)return;
+  const old=localStorage.getItem('out_'+id+c);if(old)return showCode(old,'قبلاً پاسخ داده‌اید.');
+  const h=await hex(pkg.salt+c),en=pkg.st.find(x=>x.h===h);
+  if(!en)return m.innerHTML=note('این کد برای این آزمون ثبت نشده است.','e');
+  if(Date.now()<pkg.start)return m.innerHTML=note('آزمون هنوز فعال نشده است. شروع: '+fa(pkg.start),'e');
+  if(Date.now()>pkg.end)return m.innerHTML=note('زمان آزمون به پایان رسیده است.','e');
+  m.innerHTML=note('در حال باز کردن آزمون…');
+  try{const o=JSON.parse(D.decode(await dec(await kdf(c+'|'+w,pkg.salt),en.w)));
+   const pdf=await pdfjsLib.getDocument({data:await dec(await aesKey(U(o.k)),pkg.pdf)}).promise;run(pkg,c,o.n,pdf)}
+  catch{m.innerHTML=note('کلمه‌ی فعال‌سازی درست نیست یا فایل آزمون خراب است.','e')}
+ };
+}
+async function run(pkg,code,name,pdf){
+ const id=pkg.id,SK='st_'+id+code,st=JSON.parse(localStorage.getItem(SK)||'null')||{t:Date.now(),a:[],d:[]};
+ localStorage.setItem(SK,JSON.stringify(st));
+ const endAt=Math.min(pkg.end,st.t+pkg.dur*6e4);
+ let h=`<div id="timer">زمان باقی‌مانده: <span id="tm"></span></div><div class="card"><b>${esc(name)}</b></div><div id="pdf"></div><div class="card"><h2>پاسخ‌نامه</h2>`;
+ for(let i=0;i<pkg.nq;i++)h+=`<div class="q"><b>سؤال ${i+1}</b>${[1,2,3,4].map(o=>`<label><input type="radio" name="q${i}" value="${o}" ${st.a[i]===o?'checked':''}> ${o}</label>`).join('')}</div>`;
+ for(let i=0;i<pkg.nd;i++)h+=`<label>پاسخ تشریحی ${i+1} <small>(کوتاه بنویسید)</small></label><textarea data-d="${i}">${esc(st.d[i]||'')}</textarea>`;
+ app.innerHTML=h+`<p><button id="sd">پایان آزمون و ساخت کد پاسخ</button></p></div>`;
+ const sv=()=>{st.a=[...Array(pkg.nq)].map((_,i)=>+(document.querySelector(`input[name=q${i}]:checked`)?.value||0));st.d=[...app.querySelectorAll('[data-d]')].map(x=>x.value);localStorage.setItem(SK,JSON.stringify(st))};
+ app.addEventListener('input',sv);
+ let done=false;
+ const fin=async()=>{if(done)return;done=true;clearInterval(iv);sv();
+  const pl=B(T.encode(JSON.stringify({e:id,c:code,n:name,a:st.a,d:st.d,t:Date.now()}))),cd=pl+'.'+(await hex(pl)).slice(0,8);
+  localStorage.setItem('out_'+id+code,cd);localStorage.removeItem(SK);showCode(cd,'آزمون شما پایان یافت.')};
+ $('#sd').onclick=()=>confirm('آزمون پایان یابد و کد پاسخ ساخته شود؟ بعد از آن امکان تغییر نیست.')&&fin();
+ const iv=setInterval(()=>{const r=endAt-Date.now();if(r<=0){$('#tm').textContent='۰۰:۰۰';return fin()}$('#tm').textContent=`${p2(Math.floor(r/6e4))}:${p2(Math.floor(r/1e3)%60)}`},500);
+ for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p),vp=pg.getViewport({scale:1.6}),cv=document.createElement('canvas');
+  cv.width=vp.width;cv.height=vp.height;$('#pdf').appendChild(cv);await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise}
+}
+function showCode(cd,t){
+ app.innerHTML=`<div class="card"><h2>${t}</h2>${note('کد زیر «کد پاسخ» شماست. آن را کامل کپی کنید و در شاد/واتساپ برای معلم بفرستید. تا معلم دریافت نکرده، این صفحه را نبندید.','o')}
+ <textarea id="cd" class="mono" readonly style="min-height:140px">${esc(cd)}</textarea><p><button id="cp">کپی کد پاسخ</button></p></div>`;
+ $('#cp').onclick=()=>{$('#cd').select();navigator.clipboard?.writeText(cd);$('#cp').textContent='کپی شد ✓'};
+}
+</script>
+</body>
+</html>
